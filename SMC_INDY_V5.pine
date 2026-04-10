@@ -1,0 +1,1326 @@
+// ============================================================
+// SMC - Smart Money Concepts [INDY_V5]
+// Features: BOS, CHoCH, mBOS, Order Blocks, FVG, MTF,
+//           Liquidity Sweep, EQH/EQL, Inducement, Kill Zones,
+//           Premium/Discount Zones, Dashboard, ENTRY ENGINE
+// ============================================================
+//@version=6
+indicator("SMC - Smart Money Concepts [INDY_V5]", 
+     overlay=true, 
+     max_boxes_count=500, 
+     max_lines_count=500, 
+     max_labels_count=500,
+     shorttitle="SMC [INDY_V5]")
+
+
+// ============================================================
+// ░░░ INPUTS ░░░
+// ============================================================
+
+// --- Market Structure ---
+grp_ms = "📐 Market Structure"
+show_bos    = input.bool(true,  "Show BOS (Break of Structure)",    group=grp_ms)
+show_choch  = input.bool(true,  "Show CHoCH (Change of Character)", group=grp_ms)
+show_mbos   = input.bool(true,  "Show mBOS (Minor BOS)",            group=grp_ms)
+swing_len   = input.int(5,      "Swing Length", minval=1, maxval=50, group=grp_ms)
+struct_style= input.string("Dashed", "Line Style", options=["Dashed","Dotted","Solid"], group=grp_ms)
+
+// --- Order Blocks ---
+grp_ob = "📦 Order Blocks"
+show_ob       = input.bool(true,  "Show Order Blocks",     group=grp_ob)
+ob_bull_col   = input.color(color.new(#2962ff, 75), "Bullish OB",  group=grp_ob)
+ob_bear_col   = input.color(color.new(#ff6d00, 75), "Bearish OB",  group=grp_ob)
+ob_border_bull= input.color(color.new(#2962ff, 20), "Bullish OB Border", group=grp_ob)
+ob_border_bear= input.color(color.new(#ff6d00, 20), "Bearish OB Border", group=grp_ob)
+max_obs       = input.int(5, "Max OB Count", minval=1, maxval=20, group=grp_ob)
+
+// --- Fair Value Gaps ---
+grp_fvg = "⚡ Fair Value Gaps"
+show_fvg     = input.bool(true, "Show Fair Value Gaps", group=grp_fvg)
+fvg_bull_col = input.color(color.new(#00bcd4, 85), "Bullish FVG", group=grp_fvg)
+fvg_bear_col = input.color(color.new(#f44336, 85), "Bearish FVG", group=grp_fvg)
+fvg_extend   = input.int(20, "FVG Extend Bars", minval=1, group=grp_fvg)
+max_fvg      = input.int(10, "Max FVG Count", minval=1, maxval=50, group=grp_fvg)
+
+// --- Liquidity Sweep ---
+grp_liq = "💧 Liquidity Sweep"
+show_sweep     = input.bool(true,  "Show Liquidity Sweeps",       group=grp_liq)
+sweep_bull_col = input.color(color.new(#00e5ff, 0),  "Bull Sweep Color", group=grp_liq)
+sweep_bear_col = input.color(color.new(#ff1744, 0),  "Bear Sweep Color", group=grp_liq)
+sweep_bg_bull  = input.color(color.new(#00e5ff, 88), "Bull Sweep Fill",  group=grp_liq)
+sweep_bg_bear  = input.color(color.new(#ff1744, 88), "Bear Sweep Fill",  group=grp_liq)
+
+// --- Premium / Discount Zones ---
+grp_pd = "📊 Premium & Discount"
+show_pd       = input.bool(true,  "Show Premium/Discount Zones",   group=grp_pd)
+show_pd_label = input.bool(true,  "Show Zone Labels",              group=grp_pd)
+premium_col   = input.color(color.new(#ff5252, 88), "Premium Zone",   group=grp_pd)
+discount_col  = input.color(color.new(#00c176, 88), "Discount Zone",  group=grp_pd)
+eq_col        = input.color(color.new(#ffeb3b, 80), "Equilibrium Zone (±5%)", group=grp_pd)
+
+// --- Multi-Timeframe ---
+grp_mtf = "🔭 Multi-Timeframe"
+mtf_on  = input.bool(false, "Enable Higher TF Structure", group=grp_mtf)
+mtf_tf  = input.timeframe("15", "Higher Timeframe", group=grp_mtf)
+
+// --- Order Block Super (MTF Sweep) ---
+string GRP_DISP = "⭐ OB Super / Sweep Display"
+showCE     = input.bool(true,  "Show CE (midpoint line) in OB Super", group = GRP_DISP)
+ceStyleStr = input.string("Dashed", "CE Line Style", options = ["Solid","Dashed"], group = GRP_DISP)
+boxOpacity = input.int(40, "Box Opacity (0=opaque, 100=transparent)", group = GRP_DISP, minval = 0, maxval = 100)
+
+string GRP_1m   = "⭐ 1m OB Super"
+show1m    = input.bool(false, "Show 1m OB Super", group = GRP_1m)
+pivot1m   = input.int(1,      "Pivot Length",     group = GRP_1m, minval = 1, maxval = 10)
+maxRB1m   = input.int(5,      "Max Active Boxes", group = GRP_1m, minval = 1, maxval = 50)
+bull1mCol = input.color(color.new(#00e676, 40), "Bull Color", group = GRP_1m)
+bear1mCol = input.color(color.new(#ff1744, 40), "Bear Color", group = GRP_1m)
+
+string GRP_5m   = "⭐ 5m OB Super"
+show5m    = input.bool(false, "Show 5m OB Super", group = GRP_5m)
+pivot5m   = input.int(1,      "Pivot Length",     group = GRP_5m, minval = 1, maxval = 10)
+maxRB5m   = input.int(5,      "Max Active Boxes", group = GRP_5m, minval = 1, maxval = 50)
+bull5mCol = input.color(color.new(#00e676, 40), "Bull Color", group = GRP_5m)
+bear5mCol = input.color(color.new(#ff1744, 40), "Bear Color", group = GRP_5m)
+
+string GRP_15m  = "⭐ 15m OB Super"
+show15m    = input.bool(false, "Show 15m OB Super", group = GRP_15m)
+pivot15m   = input.int(1,      "Pivot Length",     group = GRP_15m, minval = 1, maxval = 10)
+maxRB15m   = input.int(10,     "Max Active Boxes", group = GRP_15m, minval = 1, maxval = 50)
+bull15mCol = input.color(color.new(#00e676, 40), "Bull Color", group = GRP_15m)
+bear15mCol = input.color(color.new(#ff1744, 40), "Bear Color", group = GRP_15m)
+
+string GRP_30m  = "⭐ 30m OB Super"
+show30m    = input.bool(false, "Show 30m OB Super", group = GRP_30m)
+pivot30m   = input.int(1,      "Pivot Length",     group = GRP_30m, minval = 1, maxval = 10)
+maxRB30m   = input.int(15,     "Max Active Boxes", group = GRP_30m, minval = 1, maxval = 50)
+bull30mCol = input.color(color.new(#00e676, 40), "Bull Color", group = GRP_30m)
+bear30mCol = input.color(color.new(#ff1744, 40), "Bear Color", group = GRP_30m)
+
+string GRP_1h   = "⭐ 1H OB Super"
+show1h    = input.bool(true,  "Show 1H OB Super", group = GRP_1h)
+pivot1h   = input.int(1,      "Pivot Length",     group = GRP_1h, minval = 1, maxval = 10)
+maxRB1h   = input.int(15,     "Max Active Boxes", group = GRP_1h, minval = 1, maxval = 50)
+bull1hCol = input.color(color.new(#00e676, 40), "Bull Color", group = GRP_1h)
+bear1hCol = input.color(color.new(#ff1744, 40), "Bear Color", group = GRP_1h)
+
+string GRP_4h   = "⭐ 4H OB Super"
+show4h    = input.bool(false, "Show 4H OB Super", group = GRP_4h)
+pivot4h   = input.int(1,      "Pivot Length",     group = GRP_4h, minval = 1, maxval = 10)
+maxRB4h   = input.int(15,     "Max Active Boxes", group = GRP_4h, minval = 1, maxval = 50)
+bull4hCol = input.color(color.new(#00e676, 40), "Bull Color", group = GRP_4h)
+bear4hCol = input.color(color.new(#ff1744, 40), "Bear Color", group = GRP_4h)
+
+// --- Style ---
+grp_style  = "🎨 Style"
+bull_col   = input.color(#00c176, "Bullish Color", group=grp_style)
+bear_col   = input.color(#ff5252, "Bearish Color", group=grp_style)
+lbl_size   = input.string("small", "Label Size", options=["tiny","small","normal","large"], group=grp_style)
+show_eq    = input.bool(true, "Show Equilibrium Line", group=grp_style)
+show_table = input.bool(true, "Show Bias Table", group=grp_style)
+
+// --- Equal Highs / Lows ---
+grp_eqhl  = "⚖️ Equal Highs / Lows"
+show_eqhl = input.bool(true, "Show EQH/EQL", group=grp_eqhl)
+eqhl_col  = input.color(color.new(#e040fb, 0), "EQH/EQL Color", group=grp_eqhl)
+eqhl_tol  = input.float(0.3, "Tolerance (ATR multiple)", minval=0.05, maxval=2.0, step=0.05, group=grp_eqhl)
+
+// --- Kill Zones ---
+grp_kz      = "🕐 Kill Zones"
+show_kz     = input.bool(false, "Show Kill Zones", group=grp_kz)
+kz_tz       = input.string("America/New_York", "Timezone", options=["America/New_York","UTC","Europe/London","Asia/Tokyo","Asia/Jakarta"], group=grp_kz)
+kz_asia_col = input.color(color.new(#7c4dff, 93), "Asia Color", group=grp_kz)
+kz_ldn_col  = input.color(color.new(#00bfa5, 93), "London Color", group=grp_kz)
+kz_ny_col   = input.color(color.new(#ff6d00, 93), "New York Color", group=grp_kz)
+
+// --- Inducement ---
+grp_idm  = "🪤 Inducement"
+show_idm = input.bool(true, "Show Inducement (IDM)", group=grp_idm)
+idm_col  = input.color(color.new(#ff9800, 0), "IDM Color", group=grp_idm)
+
+// --- Entry Engine ---
+grp_entry = "🎯 Entry Engine"
+enable_retest     = input.bool(true,  "Enable OB Retest Entry",            group=grp_entry)
+require_pd_filter = input.bool(true,  "Require P/D Zone Filter",           group=grp_entry)
+require_fvg_conf  = input.bool(false, "Require FVG Confluence",            group=grp_entry)
+require_choch     = input.bool(false, "Only Entry After CHoCH (Reversal)", group=grp_entry)
+entry_lookback    = input.int(30,     "Max Bars After Break for Retest",   minval=5, maxval=100, group=grp_entry)
+show_entry_label  = input.bool(true,  "Show Entry Labels",                 group=grp_entry)
+entry_bull_col    = input.color(#00e676, "Entry BUY Color",  group=grp_entry)
+entry_bear_col    = input.color(#ff1744, "Entry SELL Color", group=grp_entry)
+
+// ============================================================
+// ░░░ HELPERS ░░░
+// ============================================================
+f_applyOpacity(color col) =>
+    color.new(col, boxOpacity)
+
+f_createOBSuper(string tfLabel, float boxTop, float boxBot, int dir, color col,
+           box[] boxes, line[] lines, float[] tops, float[] bots, int[] dirs, int maxCount) =>
+    int   farRight = 4102444800000 
+    color boxCol   = f_applyOpacity(col)
+    float ceMid    = (boxTop + boxBot) / 2.0
+    color lineCol  = color.new(col, 0)
+    string _textStr = dir == 1 ? ("⭐ BUY AREA SUPER (" + tfLabel + ")") : ("⭐ SELL AREA SUPER (" + tfLabel + ")")
+
+    box b = box.new(
+         left         = time,
+         top          = boxTop,
+         right        = farRight,
+         bottom       = boxBot,
+         xloc         = xloc.bar_time,
+         extend       = extend.none,
+         border_color = boxCol,
+         border_width = 1,
+         bgcolor      = boxCol,
+         text         = _textStr, 
+         text_size    = size.small, 
+         text_color   = color.new(col, 10), 
+         text_halign  = text.align_right)
+
+    line ce = showCE ? line.new(
+         x1     = time,
+         y1     = ceMid,
+         x2     = farRight,
+         y2     = ceMid,
+         xloc   = xloc.bar_time,
+         extend = extend.none,
+         color  = lineCol,
+         style  = ceStyleStr == "Solid" ? line.style_solid : line.style_dashed,
+         width  = 1) : na
+
+    array.push(boxes, b)
+    array.push(lines, ce)
+    array.push(tops,  boxTop)
+    array.push(bots,  boxBot)
+    array.push(dirs,  dir)
+
+    if array.size(boxes) > maxCount
+        box.delete(array.shift(boxes))
+        if not na(array.get(lines, 0))
+            line.delete(array.shift(lines))
+        else
+            array.shift(lines)
+        array.shift(tops)
+        array.shift(bots)
+        array.shift(dirs)
+
+f_processOBSuper(box[] boxes, line[] lines, float[] tops, float[] bots, int[] dirs,
+             float curHigh, float curLow) =>
+    if array.size(boxes) > 0
+        for i = array.size(boxes) - 1 to 0
+            float bTop = array.get(tops, i)
+            float bBot = array.get(bots, i)
+            int   bDir = array.get(dirs, i)
+            bool invalidated = (bDir == -1 and curHigh > bTop) or
+                               (bDir ==  1 and curLow  < bBot)
+            if invalidated
+                box.delete(array.get(boxes, i))
+                if not na(array.get(lines, i))
+                    line.delete(array.get(lines, i))
+                array.remove(boxes, i)
+                array.remove(lines, i)
+                array.remove(tops,  i)
+                array.remove(bots,  i)
+                array.remove(dirs,  i)
+
+f_checkSweepOBSuper(string tfLabel, bool newBar, bool showTf,
+               float curH, float curL, float curO, float curC,
+               float lastPivH, float lastPivL,
+               color bearCol, color bullCol,
+               box[] boxes, line[] lines, float[] tops, float[] bots, int[] dirs,
+               int maxCount) =>
+    if newBar and showTf and barstate.isconfirmed
+        // BSL sweep -> bearish RB (Sell Area Super)
+        if not na(lastPivH) and curH > lastPivH
+            float rbTop = curH
+            float rbBot = math.max(curO, curC)
+            if rbTop > rbBot
+                f_createOBSuper(tfLabel, rbTop, rbBot, -1, bearCol, boxes, lines, tops, bots, dirs, maxCount)
+
+        // SSL sweep -> bullish RB (Buy Area Super)
+        if not na(lastPivL) and curL < lastPivL
+            float rbTop = math.min(curO, curC)
+            float rbBot = curL
+            if rbTop > rbBot
+                f_createOBSuper(tfLabel, rbTop, rbBot, 1, bullCol, boxes, lines, tops, bots, dirs, maxCount)
+
+f_lsize() =>
+    switch lbl_size
+        "tiny"   => size.tiny
+        "small"  => size.small
+        "normal" => size.normal
+        "large"  => size.large
+        => size.small
+
+f_lstyle() =>
+    switch struct_style
+        "Dashed" => line.style_dashed
+        "Dotted" => line.style_dotted
+        "Solid"  => line.style_solid
+        => line.style_dashed
+
+// ============================================================
+// ░░░ SWING HIGH / LOW ░░░
+// ============================================================
+swingH = ta.pivothigh(high, swing_len, swing_len)
+swingL = ta.pivotlow(low,  swing_len, swing_len)
+
+var float lastSH    = na
+var float lastSL    = na
+var int   lastSHBar = na
+var int   lastSLBar = na
+
+if not na(swingH)
+    lastSH    := swingH
+    lastSHBar := bar_index - swing_len
+
+if not na(swingL)
+    lastSL    := swingL
+    lastSLBar := bar_index - swing_len
+
+// Plot swing dots
+plotshape(not na(swingH), title="Swing High", style=shape.diamond, 
+     location=location.abovebar, color=bear_col, size=size.tiny)
+plotshape(not na(swingL), title="Swing Low",  style=shape.diamond, 
+     location=location.belowbar, color=bull_col, size=size.tiny)
+
+// ============================================================
+// ░░░ MARKET STRUCTURE ░░░
+// ============================================================
+var int   trend  = 0   // 1=bull, -1=bear
+var float prevSH = na
+var float prevSL = na
+var int   last_bull_struct_bar = na
+var int   last_bear_struct_bar = na
+var bool  last_bull_is_choch   = false
+var bool  last_bear_is_choch   = false
+
+// Detect breaks (close-based for accuracy)
+// v6: guard with explicit na check (lazy eval: na check runs first)
+bullBreak = not na(lastSH) and not na(lastSHBar) and close > lastSH and close[1] <= lastSH
+bearBreak = not na(lastSL) and not na(lastSLBar) and close < lastSL and close[1] >= lastSL
+
+// Classify: BOS = same direction, CHoCH = reversal
+isBOS   = (trend == 1  and bullBreak) or (trend == -1 and bearBreak)
+isCHoCH = (trend == 1  and bearBreak) or (trend == -1 and bullBreak)
+isFirst = (trend == 0  and (bullBreak or bearBreak))   // First break ever
+
+// Update trend
+if bullBreak
+    prevSH := lastSH
+    trend  := 1
+    last_bull_struct_bar := bar_index
+    last_bull_is_choch   := isCHoCH
+if bearBreak
+    prevSL := lastSL
+    trend  := -1
+    last_bear_struct_bar := bar_index
+    last_bear_is_choch   := isCHoCH
+
+// mBOS detection: break of an intermediate swing (smaller degree)
+swingH_minor = ta.pivothigh(high, math.max(1, swing_len - 2), math.max(1, swing_len - 2))
+swingL_minor = ta.pivotlow(low,  math.max(1, swing_len - 2), math.max(1, swing_len - 2))
+
+var float lastSH_m = na
+var float lastSL_m = na
+var int   lastSH_m_bar = na
+var int   lastSL_m_bar = na
+
+if not na(swingH_minor)
+    lastSH_m     := swingH_minor
+    lastSH_m_bar := bar_index - math.max(1, swing_len - 2)
+
+if not na(swingL_minor)
+    lastSL_m     := swingL_minor
+    lastSL_m_bar := bar_index - math.max(1, swing_len - 2)
+
+// v6: explicit na guards + lazy eval safe
+mbullBreak = not na(lastSH_m) and not na(lastSH_m_bar) and close > lastSH_m and close[1] <= lastSH_m and not bullBreak
+mbearBreak = not na(lastSL_m) and not na(lastSL_m_bar) and close < lastSL_m and close[1] >= lastSL_m and not bearBreak
+ismBOS     = mbullBreak or mbearBreak
+
+// ── Draw BOS ──
+if show_bos and (isBOS or isFirst)
+    bPrice = bullBreak ? lastSH : lastSL
+    bBar   = bullBreak ? lastSHBar : lastSLBar
+    bCol   = bullBreak ? bull_col : bear_col
+    line.new(bBar, bPrice, bar_index, bPrice, 
+         color=bCol, style=f_lstyle(), width=1)
+    label.new(bar_index, bPrice, bullBreak ? "BOS ▲\n(Penerusan Naik)" : "BOS ▼\n(Penerusan Turun)", 
+         color=color.new(bCol, 80), textcolor=bCol, 
+         style=label.style_label_left, size=f_lsize())
+
+// ── Draw CHoCH ──
+if show_choch and isCHoCH
+    cPrice = bullBreak ? lastSH : lastSL
+    cBar   = bullBreak ? lastSHBar : lastSLBar
+    cCol   = bullBreak ? bull_col : bear_col
+    line.new(cBar, cPrice, bar_index, cPrice, 
+         color=cCol, style=line.style_dotted, width=2)
+    label.new(bar_index, cPrice, bullBreak ? "CHoCH ▲\n(Reversal Naik)" : "CHoCH ▼\n(Reversal Turun)", 
+         color=color.new(cCol, 65), textcolor=cCol, 
+         style=label.style_label_left, size=f_lsize())
+
+// ── Draw mBOS ──
+if show_mbos and ismBOS
+    mPrice = mbullBreak ? lastSH_m : lastSL_m
+    mBar   = mbullBreak ? lastSH_m_bar : lastSL_m_bar
+    mCol   = mbullBreak ? color.new(bull_col, 30) : color.new(bear_col, 30)
+    line.new(mBar, mPrice, bar_index, mPrice, 
+         color=mCol, style=line.style_dashed, width=1)
+    label.new(bar_index, mPrice, mbullBreak ? "mBOS ▲\n(Penerusan Minor Naik)" : "mBOS ▼\n(Penerusan Minor Turun)", 
+         color=color.new(mCol, 80), textcolor=mCol, 
+         style=label.style_label_left, size=size.tiny)
+
+// ============================================================
+// ░░░ ORDER BLOCKS ░░░
+// ============================================================
+// v6: typed generic array syntax
+var box[]  bullOBs = array.new<box>()
+var box[]  bearOBs = array.new<box>()
+var bool[] bullOBSignaled = array.new<bool>()
+var bool[] bearOBSignaled = array.new<bool>()
+
+if show_ob
+    // Bullish OB = last bearish candle before bullish break (VALIDATED)
+    if bullBreak or (isFirst and bullBreak)
+        if close[1] < open[1]  // candle sebelumnya HARUS bearish
+            obH = high[1]
+            obL = low[1]
+            b   = box.new(bar_index - 1, obH, bar_index + 50, obL,
+                     border_color=ob_border_bull, bgcolor=ob_bull_col, border_width=1,
+                     text="📦 BUY OB ✓", text_size=size.tiny, text_color=color.new(#ffffff, 30), text_halign=text.align_center)
+            array.push(bullOBs, b)
+            array.push(bullOBSignaled, false)
+            if array.size(bullOBs) > max_obs
+                box.delete(array.shift(bullOBs))
+                array.shift(bullOBSignaled)
+
+    // Bearish OB = last bullish candle before bearish break (VALIDATED)
+    if bearBreak or (isFirst and bearBreak)
+        if close[1] > open[1]  // candle sebelumnya HARUS bullish
+            obH = high[1]
+            obL = low[1]
+            b   = box.new(bar_index - 1, obH, bar_index + 50, obL,
+                     border_color=ob_border_bear, bgcolor=ob_bear_col, border_width=1,
+                     text="📦 SELL OB ✓", text_size=size.tiny, text_color=color.new(#ffffff, 30), text_halign=text.align_center)
+            array.push(bearOBs, b)
+            array.push(bearOBSignaled, false)
+            if array.size(bearOBs) > max_obs
+                box.delete(array.shift(bearOBs))
+                array.shift(bearOBSignaled)
+
+    // Extend boxes + DELETE mitigated OBs (bukan cuma fade)
+    if array.size(bullOBs) > 0
+        for i = array.size(bullOBs) - 1 to 0
+            b = array.get(bullOBs, i)
+            box.set_right(b, bar_index + 1)
+            if close < box.get_bottom(b)
+                box.delete(b)
+                array.remove(bullOBs, i)
+                array.remove(bullOBSignaled, i)
+
+    if array.size(bearOBs) > 0
+        for i = array.size(bearOBs) - 1 to 0
+            b = array.get(bearOBs, i)
+            box.set_right(b, bar_index + 1)
+            if close > box.get_top(b)
+                box.delete(b)
+                array.remove(bearOBs, i)
+                array.remove(bearOBSignaled, i)
+
+// ============================================================
+// ░░░ FAIR VALUE GAPS (with fill/mitigation detection) ░░░
+// ============================================================
+var box[]   fvgBullBoxes = array.new<box>()
+var float[] fvgBullTops  = array.new<float>()
+var float[] fvgBullBots  = array.new<float>()
+var box[]   fvgBearBoxes = array.new<box>()
+var float[] fvgBearTops  = array.new<float>()
+var float[] fvgBearBots  = array.new<float>()
+
+if show_fvg
+    // Bullish FVG: current low > 2 bars ago high
+    if low > high[2]
+        float _ft = low
+        float _fb = high[2]
+        b = box.new(bar_index - 2, _ft, bar_index + 3, _fb,
+               border_color=color.new(#00bcd4, 40), bgcolor=fvg_bull_col, border_width=1,
+               text="⚡ FVG (Support)", text_size=size.tiny, text_color=color.new(#00bcd4, 10), text_halign=text.align_center)
+        array.push(fvgBullBoxes, b)
+        array.push(fvgBullTops, _ft)
+        array.push(fvgBullBots, _fb)
+        if array.size(fvgBullBoxes) > max_fvg
+            box.delete(array.shift(fvgBullBoxes))
+            array.shift(fvgBullTops)
+            array.shift(fvgBullBots)
+
+    // Bearish FVG: current high < 2 bars ago low
+    if high < low[2]
+        float _ft = low[2]
+        float _fb = high
+        b = box.new(bar_index - 2, _ft, bar_index + 3, _fb,
+               border_color=color.new(#f44336, 40), bgcolor=fvg_bear_col, border_width=1,
+               text="⚡ FVG (Resist)", text_size=size.tiny, text_color=color.new(#f44336, 10), text_halign=text.align_center)
+        array.push(fvgBearBoxes, b)
+        array.push(fvgBearTops, _ft)
+        array.push(fvgBearBots, _fb)
+        if array.size(fvgBearBoxes) > max_fvg
+            box.delete(array.shift(fvgBearBoxes))
+            array.shift(fvgBearTops)
+            array.shift(fvgBearBots)
+
+    // Extend + Mitigate bull FVGs (filled = close < bottom)
+    if array.size(fvgBullBoxes) > 0
+        for i = array.size(fvgBullBoxes) - 1 to 0
+            box.set_right(array.get(fvgBullBoxes, i), bar_index + 3)
+            if close < array.get(fvgBullBots, i)
+                box.delete(array.get(fvgBullBoxes, i))
+                array.remove(fvgBullBoxes, i)
+                array.remove(fvgBullTops, i)
+                array.remove(fvgBullBots, i)
+
+    // Extend + Mitigate bear FVGs (filled = close > top)
+    if array.size(fvgBearBoxes) > 0
+        for i = array.size(fvgBearBoxes) - 1 to 0
+            box.set_right(array.get(fvgBearBoxes, i), bar_index + 3)
+            if close > array.get(fvgBearTops, i)
+                box.delete(array.get(fvgBearBoxes, i))
+                array.remove(fvgBearBoxes, i)
+                array.remove(fvgBearTops, i)
+                array.remove(fvgBearBots, i)
+
+// ============================================================
+// ░░░ LIQUIDITY SWEEP ░░░
+// ============================================================
+// Bull Sweep: wick pierces below a recent swing low, then CLOSES back above it → stop hunt on longs
+// Bear Sweep: wick pierces above a recent swing high, then CLOSES back below it → stop hunt on shorts
+
+var float sweepLow  = na   // last swing low candidate for sweep
+var float sweepHigh = na   // last swing high candidate for sweep
+var int   sweepLowBar  = na
+var int   sweepHighBar = na
+var box[] sweepBoxes = array.new<box>()
+
+// Update sweep reference levels from swing pivots
+if not na(swingL)
+    sweepLow    := swingL
+    sweepLowBar := bar_index - swing_len
+if not na(swingH)
+    sweepHigh    := swingH
+    sweepHighBar := bar_index - swing_len
+
+// Bullish Sweep: wick goes below sweepLow but candle CLOSES above it
+// v6: split conditions to avoid lazy-eval short-circuit dropping na guards
+_sweepLowOk  = show_sweep and not na(sweepLow)
+bullSweep    = _sweepLowOk ? (low < sweepLow and close > sweepLow) : false
+
+// Bearish Sweep: wick goes above sweepHigh but candle CLOSES below it
+_sweepHighOk = show_sweep and not na(sweepHigh)
+bearSweep    = _sweepHighOk ? (high > sweepHigh and close < sweepHigh) : false
+
+if bullSweep
+    // Draw sweep zone box (wick area)
+    b = box.new(bar_index - 1, sweepLow, bar_index + 5, low,
+           border_color=sweep_bull_col, bgcolor=sweep_bg_bull, border_width=1)
+    array.push(sweepBoxes, b)
+    // Label
+    label.new(bar_index, low,
+         "💧 Sweep ▲",
+         color=color.new(sweep_bull_col, 70),
+         textcolor=sweep_bull_col,
+         style=label.style_label_up,
+         size=f_lsize())
+    // Reset to avoid re-trigger
+    sweepLow := na
+
+if bearSweep
+    b = box.new(bar_index - 1, high, bar_index + 5, sweepHigh,
+           border_color=sweep_bear_col, bgcolor=sweep_bg_bear, border_width=1)
+    array.push(sweepBoxes, b)
+    label.new(bar_index, high,
+         "💧 Sweep ▼",
+         color=color.new(sweep_bear_col, 70),
+         textcolor=sweep_bear_col,
+         style=label.style_label_down,
+         size=f_lsize())
+    sweepHigh := na
+
+// Cap sweep box count
+if array.size(sweepBoxes) > 20
+    box.delete(array.shift(sweepBoxes))
+
+// ============================================================
+// ░░░ EQUAL HIGHS / LOWS (Liquidity Pools) ░░░
+// ============================================================
+eqhl_atr = ta.atr(14)
+var float[] eqhHistory   = array.new<float>()
+var int[]   eqhBarHist   = array.new<int>()
+var float[] eqlHistory   = array.new<float>()
+var int[]   eqlBarHist   = array.new<int>()
+var line[]  eqhLines     = array.new<line>()
+var line[]  eqlLines     = array.new<line>()
+var label[] eqhLabels    = array.new<label>()
+var label[] eqlLabels    = array.new<label>()
+var float[] eqhLineLvls  = array.new<float>()
+var float[] eqlLineLvls  = array.new<float>()
+
+if show_eqhl and not na(eqhl_atr)
+    float _tol = eqhl_atr * eqhl_tol
+    // Track swing highs
+    if not na(swingH)
+        int _shBar = bar_index - swing_len
+        if array.size(eqhHistory) > 0
+            for i = array.size(eqhHistory) - 1 to 0
+                if math.abs(swingH - array.get(eqhHistory, i)) <= _tol
+                    float _lvl = (swingH + array.get(eqhHistory, i)) / 2.0
+                    line _l = line.new(array.get(eqhBarHist, i), _lvl, bar_index + 10, _lvl, color=eqhl_col, style=line.style_dotted, width=1)
+                    label _lb = label.new(bar_index + 10, _lvl, "EQH 💰", color=color.new(eqhl_col, 80), textcolor=eqhl_col, style=label.style_label_left, size=size.tiny)
+                    array.push(eqhLines, _l)
+                    array.push(eqhLabels, _lb)
+                    array.push(eqhLineLvls, _lvl)
+                    if array.size(eqhLines) > 5
+                        line.delete(array.shift(eqhLines))
+                        label.delete(array.shift(eqhLabels))
+                        array.shift(eqhLineLvls)
+                    break
+        array.push(eqhHistory, swingH)
+        array.push(eqhBarHist, _shBar)
+        if array.size(eqhHistory) > 10
+            array.shift(eqhHistory)
+            array.shift(eqhBarHist)
+
+    // Track swing lows
+    if not na(swingL)
+        int _slBar = bar_index - swing_len
+        if array.size(eqlHistory) > 0
+            for i = array.size(eqlHistory) - 1 to 0
+                if math.abs(swingL - array.get(eqlHistory, i)) <= _tol
+                    float _lvl = (swingL + array.get(eqlHistory, i)) / 2.0
+                    line _l = line.new(array.get(eqlBarHist, i), _lvl, bar_index + 10, _lvl, color=eqhl_col, style=line.style_dotted, width=1)
+                    label _lb = label.new(bar_index + 10, _lvl, "EQL 💰", color=color.new(eqhl_col, 80), textcolor=eqhl_col, style=label.style_label_left, size=size.tiny)
+                    array.push(eqlLines, _l)
+                    array.push(eqlLabels, _lb)
+                    array.push(eqlLineLvls, _lvl)
+                    if array.size(eqlLines) > 5
+                        line.delete(array.shift(eqlLines))
+                        label.delete(array.shift(eqlLabels))
+                        array.shift(eqlLineLvls)
+                    break
+        array.push(eqlHistory, swingL)
+        array.push(eqlBarHist, _slBar)
+        if array.size(eqlHistory) > 10
+            array.shift(eqlHistory)
+            array.shift(eqlBarHist)
+
+    // Extend EQH/EQL lines + remove if swept
+    if array.size(eqhLines) > 0
+        for i = array.size(eqhLines) - 1 to 0
+            line.set_x2(array.get(eqhLines, i), bar_index + 10)
+            label.set_x(array.get(eqhLabels, i), bar_index + 10)
+            if close > array.get(eqhLineLvls, i)
+                label.set_text(array.get(eqhLabels, i), "EQH ✓ Swept")
+                line.delete(array.get(eqhLines, i))
+                label.delete(array.get(eqhLabels, i))
+                array.remove(eqhLines, i)
+                array.remove(eqhLabels, i)
+                array.remove(eqhLineLvls, i)
+
+    if array.size(eqlLines) > 0
+        for i = array.size(eqlLines) - 1 to 0
+            line.set_x2(array.get(eqlLines, i), bar_index + 10)
+            label.set_x(array.get(eqlLabels, i), bar_index + 10)
+            if close < array.get(eqlLineLvls, i)
+                label.set_text(array.get(eqlLabels, i), "EQL ✓ Swept")
+                line.delete(array.get(eqlLines, i))
+                label.delete(array.get(eqlLabels, i))
+                array.remove(eqlLines, i)
+                array.remove(eqlLabels, i)
+                array.remove(eqlLineLvls, i)
+
+// ============================================================
+// ░░░ INDUCEMENT (IDM) ░░░
+// ============================================================
+var int   idm_type  = 0    // 1=watching for pullback low (bull), -1=watching for pullback high (bear)
+var float idm_level = na
+var int   idm_bar   = na
+var line  idm_line  = na
+var label idm_lbl   = na
+var int   idm_reset = na
+
+// Reset inducement on structural break
+if bullBreak
+    idm_type  := 1
+    idm_level := na
+    idm_reset := bar_index
+    if not na(idm_line)
+        line.delete(idm_line)
+        idm_line := na
+    if not na(idm_lbl)
+        label.delete(idm_lbl)
+        idm_lbl := na
+
+if bearBreak
+    idm_type  := -1
+    idm_level := na
+    idm_reset := bar_index
+    if not na(idm_line)
+        line.delete(idm_line)
+        idm_line := na
+    if not na(idm_lbl)
+        label.delete(idm_lbl)
+        idm_lbl := na
+
+int _minorLen = math.max(1, swing_len - 2)
+
+// Detect inducement level (first minor swing after break)
+if show_idm and idm_type == 1 and na(idm_level) and not na(swingL_minor) and bar_index > nz(idm_reset) + _minorLen
+    idm_level := swingL_minor
+    idm_bar   := bar_index - _minorLen
+    idm_line  := line.new(idm_bar, idm_level, bar_index + 5, idm_level, color=idm_col, style=line.style_dotted, width=1)
+    idm_lbl   := label.new(bar_index + 5, idm_level, "🪤 IDM ▼", color=color.new(idm_col, 80), textcolor=idm_col, style=label.style_label_left, size=size.tiny)
+
+if show_idm and idm_type == -1 and na(idm_level) and not na(swingH_minor) and bar_index > nz(idm_reset) + _minorLen
+    idm_level := swingH_minor
+    idm_bar   := bar_index - _minorLen
+    idm_line  := line.new(idm_bar, idm_level, bar_index + 5, idm_level, color=idm_col, style=line.style_dotted, width=1)
+    idm_lbl   := label.new(bar_index + 5, idm_level, "🪤 IDM ▲", color=color.new(idm_col, 80), textcolor=idm_col, style=label.style_label_left, size=size.tiny)
+
+// Extend IDM line
+if not na(idm_line) and not na(idm_level)
+    line.set_x2(idm_line, bar_index + 5)
+if not na(idm_lbl) and not na(idm_level)
+    label.set_x(idm_lbl, bar_index + 5)
+
+// Check if inducement was swept
+bool idm_swept_bull = show_idm and idm_type == 1 and not na(idm_level) and low < idm_level
+bool idm_swept_bear = show_idm and idm_type == -1 and not na(idm_level) and high > idm_level
+
+if idm_swept_bull
+    if not na(idm_lbl)
+        label.set_text(idm_lbl, "🪤 IDM ✓")
+    idm_level := na
+
+if idm_swept_bear
+    if not na(idm_lbl)
+        label.set_text(idm_lbl, "🪤 IDM ✓")
+    idm_level := na
+
+// ============================================================
+// ░░░ KILL ZONES (Session Highlighting) ░░░
+// ============================================================
+// Asia: 20:00-00:00, London: 02:00-05:00, NY: 07:00-10:00 (NY time)
+int _hr = hour(time, kz_tz)
+bool isAsia   = _hr >= 20 or _hr < 0
+bool isLondon = _hr >= 2 and _hr < 5
+bool isNY     = _hr >= 7 and _hr < 10
+
+bgcolor(show_kz and isAsia   ? kz_asia_col : na, title="Asia KZ")
+bgcolor(show_kz and isLondon ? kz_ldn_col  : na, title="London KZ")
+bgcolor(show_kz and isNY     ? kz_ny_col   : na, title="New York KZ")
+
+// Session string for dashboard
+string _session = isNY ? "🇺🇸 NEW YORK" : isLondon ? "🇬🇧 LONDON" : isAsia ? "🌏 ASIA" : "—"
+
+
+// ============================================================
+// ░░░ PREMIUM / DISCOUNT ZONES ░░░
+// ============================================================
+// Range = lastSH (top) to lastSL (bottom)
+// Premium  = above 50% equilibrium → selling area
+// Discount = below 50% equilibrium → buying area
+// Equilibrium band = ±5% around midpoint
+
+var box pdPremiumBox  = na
+var box pdDiscountBox = na
+var box pdEqBox       = na
+var label pdPremLbl   = na
+var label pdDiscLbl   = na
+var label pdEqLbl     = na
+
+// v6: guard with explicit ternary to satisfy strict bool typing
+if show_pd and not na(lastSH) and not na(lastSL) and (lastSH > lastSL)
+    rangeSize = lastSH - lastSL
+    eqMid     = lastSL + rangeSize * 0.5
+    eqTop     = lastSL + rangeSize * 0.55   // EQ band top (+5%)
+    eqBot     = lastSL + rangeSize * 0.45   // EQ band bottom (-5%)
+    startBar  = math.min(lastSHBar, lastSLBar)
+    endBar    = bar_index + 5
+
+    // Delete previous boxes/labels
+    if not na(pdPremiumBox)
+        box.delete(pdPremiumBox)
+    if not na(pdDiscountBox)
+        box.delete(pdDiscountBox)
+    if not na(pdEqBox)
+        box.delete(pdEqBox)
+    // v6: show_pd_label is bool, guard na check separately to satisfy lazy eval
+    if show_pd_label and not na(pdPremLbl)
+        label.delete(pdPremLbl)
+    if show_pd_label and not na(pdDiscLbl)
+        label.delete(pdDiscLbl)
+    if show_pd_label and not na(pdEqLbl)
+        label.delete(pdEqLbl)
+
+    // Premium Zone: eqTop → lastSH
+    pdPremiumBox := box.new(startBar, lastSH, endBar, eqTop,
+         border_color=color.new(#ff5252, 60),
+         bgcolor=premium_col,
+         border_width=1,
+         border_style=line.style_dotted)
+
+    // Discount Zone: lastSL → eqBot
+    pdDiscountBox := box.new(startBar, eqBot, endBar, lastSL,
+         border_color=color.new(#00c176, 60),
+         bgcolor=discount_col,
+         border_width=1,
+         border_style=line.style_dotted)
+
+    // Equilibrium Band: eqBot → eqTop
+    pdEqBox := box.new(startBar, eqTop, endBar, eqBot,
+         border_color=color.new(#ffeb3b, 50),
+         bgcolor=eq_col,
+         border_width=1,
+         border_style=line.style_dashed)
+
+    if show_pd_label
+        pdPremLbl := label.new(endBar, (lastSH + eqTop) / 2,
+             "PREMIUM",
+             color=color.new(#ff5252, 75),
+             textcolor=#ff5252,
+             style=label.style_label_left,
+             size=size.tiny)
+        pdDiscLbl := label.new(endBar, (eqBot + lastSL) / 2,
+             "DISCOUNT",
+             color=color.new(#00c176, 75),
+             textcolor=#00c176,
+             style=label.style_label_left,
+             size=size.tiny)
+        pdEqLbl := label.new(endBar, eqMid,
+             "EQ",
+             color=color.new(#ffeb3b, 70),
+             textcolor=#ffeb3b,
+             style=label.style_label_left,
+             size=size.tiny)
+
+// ============================================================
+// ░░░ EQUILIBRIUM LINE ░░░
+// ============================================================
+var line eqLine = na
+if show_eq and not na(lastSH) and not na(lastSL)
+    eq = (lastSH + lastSL) / 2
+    if not na(eqLine)
+        line.delete(eqLine)
+    eqLine := line.new(lastSHBar < lastSLBar ? lastSHBar : lastSLBar, eq, 
+                  bar_index + 3, eq, 
+                  color=color.new(color.gray, 40), 
+                  style=line.style_dashed, width=1)
+
+// ============================================================
+// ░░░ MULTI-TIMEFRAME STRUCTURE ░░░
+// ============================================================
+// v6: request.security tuple destructuring (still valid; lookahead default is off)
+mtf_sh = request.security(syminfo.tickerid, mtf_tf, ta.pivothigh(high, 5, 5))
+mtf_sl = request.security(syminfo.tickerid, mtf_tf, ta.pivotlow(low,  5, 5))
+
+plot(mtf_on ? mtf_sh : na, "MTF Swing High", 
+     color=color.new(bear_col, 40), style=plot.style_circles, linewidth=4)
+plot(mtf_on ? mtf_sl : na, "MTF Swing Low", 
+     color=color.new(bull_col, 40), style=plot.style_circles, linewidth=4)
+
+// ============================================================
+// ░░░ OB SUPER ARRAY DECLARATIONS (moved before Entry Engine) ░░░
+// ============================================================
+var box[]   rb1mBoxes  = array.new_box()
+var line[]  rb1mLines  = array.new_line()
+var float[] rb1mTops   = array.new_float()
+var float[] rb1mBots   = array.new_float()
+var int[]   rb1mDirs   = array.new_int()
+
+var box[]   rb5mBoxes  = array.new_box()
+var line[]  rb5mLines  = array.new_line()
+var float[] rb5mTops   = array.new_float()
+var float[] rb5mBots   = array.new_float()
+var int[]   rb5mDirs   = array.new_int()
+
+var box[]   rb15mBoxes = array.new_box()
+var line[]  rb15mLines = array.new_line()
+var float[] rb15mTops  = array.new_float()
+var float[] rb15mBots  = array.new_float()
+var int[]   rb15mDirs  = array.new_int()
+
+var box[]   rb30mBoxes = array.new_box()
+var line[]  rb30mLines = array.new_line()
+var float[] rb30mTops  = array.new_float()
+var float[] rb30mBots  = array.new_float()
+var int[]   rb30mDirs  = array.new_int()
+
+var box[]   rb1hBoxes  = array.new_box()
+var line[]  rb1hLines  = array.new_line()
+var float[] rb1hTops   = array.new_float()
+var float[] rb1hBots   = array.new_float()
+var int[]   rb1hDirs   = array.new_int()
+
+var box[]   rb4hBoxes  = array.new_box()
+var line[]  rb4hLines  = array.new_line()
+var float[] rb4hTops   = array.new_float()
+var float[] rb4hBots   = array.new_float()
+var int[]   rb4hDirs   = array.new_int()
+
+// Helper: check if price retests any OB Super zone in given direction
+f_obSuperRetest(float[] tops, float[] bots, int[] dirs, int dir) =>
+    bool found = false
+    if array.size(tops) > 0
+        for i = array.size(tops) - 1 to 0
+            if array.get(dirs, i) == dir
+                float _t = array.get(tops, i)
+                float _b = array.get(bots, i)
+                if dir == 1
+                    if low <= _t and close > _b
+                        found := true
+                        break
+                else
+                    if high >= _b and close < _t
+                        found := true
+                        break
+    found
+
+// ============================================================
+// ░░░ ENTRY ENGINE v2 (OB + FVG + OB Super Retest) ░░░
+// ============================================================
+// V5.1 FIX: Previous version was too strict and never triggered.
+// Changes: 1) FVG retest as standalone entry trigger
+//          2) P/D filter relaxed (includes EQ zone ±5%)
+//          3) Candle reaction relaxed (wick into zone = valid)
+//          4) mBOS also counts as structural trigger
+//          5) Trend alignment check (bias must match direction)
+
+bool entryBuy  = false
+bool entrySell = false
+string entryBuyReason  = ""
+string entrySellReason = ""
+
+// Structural trigger: any recent BOS/CHoCH/mBOS in the right direction
+bool _bullStructOk = false
+bool _bearStructOk = false
+
+// Main structure break within lookback
+if not na(last_bull_struct_bar) and (bar_index - last_bull_struct_bar) <= entry_lookback and (bar_index - last_bull_struct_bar) > 1
+    _bullStructOk := true
+if not na(last_bear_struct_bar) and (bar_index - last_bear_struct_bar) <= entry_lookback and (bar_index - last_bear_struct_bar) > 1
+    _bearStructOk := true
+
+// Also accept mBOS as trigger if trend aligns (continuation)
+if ismBOS and mbullBreak and trend == 1
+    _bullStructOk := true
+if ismBOS and mbearBreak and trend == -1
+    _bearStructOk := true
+
+bool _bullChochOk = require_choch ? last_bull_is_choch : true
+bool _bearChochOk = require_choch ? last_bear_is_choch : true
+
+// P/D zone helper values
+float _pdRange = (not na(lastSH) and not na(lastSL) and lastSH > lastSL) ? (lastSH - lastSL) : na
+float _eqMid   = not na(_pdRange) ? lastSL + _pdRange * 0.50 : na
+float _eqTop   = not na(_pdRange) ? lastSL + _pdRange * 0.55 : na
+float _eqBot   = not na(_pdRange) ? lastSL + _pdRange * 0.45 : na
+
+if enable_retest
+    // ══════════════════════════════════════════
+    // ── A. OB RETEST ENTRY ──
+    // ══════════════════════════════════════════
+
+    // ── Bullish OB Retest ──
+    if not entryBuy and _bullStructOk and _bullChochOk and show_ob and array.size(bullOBs) > 0
+        for i = array.size(bullOBs) - 1 to 0
+            if not array.get(bullOBSignaled, i)
+                box _ob     = array.get(bullOBs, i)
+                float _obT  = box.get_top(_ob)
+                float _obB  = box.get_bottom(_ob)
+                // Relaxed retest: wick enters OB zone + close holds above bottom
+                bool _retest = low <= _obT and close > _obB
+                if _retest
+                    // Relaxed P/D: allow discount + equilibrium zone (below 55%)
+                    bool _pdOk = true
+                    if require_pd_filter and not na(_eqTop)
+                        _pdOk := close < _eqTop
+                    // FVG confluence
+                    bool _fvgOk = true
+                    if require_fvg_conf
+                        _fvgOk := false
+                        if array.size(fvgBullBoxes) > 0
+                            for j = 0 to array.size(fvgBullBoxes) - 1
+                                float _ft = array.get(fvgBullTops, j)
+                                float _fb = array.get(fvgBullBots, j)
+                                if _ft >= _obB and _fb <= _obT
+                                    _fvgOk := true
+                                    break
+                    if _pdOk and _fvgOk
+                        entryBuy := true
+                        entryBuyReason := "OB Retest"
+                        if require_pd_filter and not na(_eqMid)
+                            entryBuyReason := entryBuyReason + (close < _eqBot ? " + Discount" : " + EQ Zone")
+                        if last_bull_is_choch
+                            entryBuyReason := entryBuyReason + " (CHoCH)"
+                        array.set(bullOBSignaled, i, true)
+                        box.set_text(_ob, "📦 BUY OB ✓ 🎯")
+                        break
+
+    // ── Bearish OB Retest ──
+    if not entrySell and _bearStructOk and _bearChochOk and show_ob and array.size(bearOBs) > 0
+        for i = array.size(bearOBs) - 1 to 0
+            if not array.get(bearOBSignaled, i)
+                box _ob     = array.get(bearOBs, i)
+                float _obT  = box.get_top(_ob)
+                float _obB  = box.get_bottom(_ob)
+                // Relaxed retest: wick enters OB zone + close holds below top
+                bool _retest = high >= _obB and close < _obT
+                if _retest
+                    bool _pdOk = true
+                    if require_pd_filter and not na(_eqBot)
+                        _pdOk := close > _eqBot
+                    bool _fvgOk = true
+                    if require_fvg_conf
+                        _fvgOk := false
+                        if array.size(fvgBearBoxes) > 0
+                            for j = 0 to array.size(fvgBearBoxes) - 1
+                                float _ft = array.get(fvgBearTops, j)
+                                float _fb = array.get(fvgBearBots, j)
+                                if _ft >= _obB and _fb <= _obT
+                                    _fvgOk := true
+                                    break
+                    if _pdOk and _fvgOk
+                        entrySell := true
+                        entrySellReason := "OB Retest"
+                        if require_pd_filter and not na(_eqMid)
+                            entrySellReason := entrySellReason + (close > _eqTop ? " + Premium" : " + EQ Zone")
+                        if last_bear_is_choch
+                            entrySellReason := entrySellReason + " (CHoCH)"
+                        array.set(bearOBSignaled, i, true)
+                        box.set_text(_ob, "📦 SELL OB ✓ 🎯")
+                        break
+
+    // ══════════════════════════════════════════
+    // ── B. FVG RETEST ENTRY (standalone) ──
+    // ══════════════════════════════════════════
+    // FVG zones are valid entry areas even without OB overlap
+
+    // ── Bullish FVG Retest ──
+    if not entryBuy and _bullStructOk and trend == 1 and show_fvg and array.size(fvgBullBoxes) > 0
+        for i = array.size(fvgBullBoxes) - 1 to 0
+            float _ft = array.get(fvgBullTops, i)
+            float _fb = array.get(fvgBullBots, i)
+            // Price enters FVG zone (wick touches) + close holds above bottom
+            bool _fvgRetest = low <= _ft and close > _fb
+            if _fvgRetest
+                bool _pdOk = true
+                if require_pd_filter and not na(_eqTop)
+                    _pdOk := close < _eqTop
+                if _pdOk
+                    entryBuy := true
+                    entryBuyReason := "FVG Support Retest"
+                    if require_pd_filter and not na(_eqMid)
+                        entryBuyReason := entryBuyReason + (close < _eqBot ? " + Discount" : " + EQ Zone")
+                    break
+
+    // ── Bearish FVG Retest ──
+    if not entrySell and _bearStructOk and trend == -1 and show_fvg and array.size(fvgBearBoxes) > 0
+        for i = array.size(fvgBearBoxes) - 1 to 0
+            float _ft = array.get(fvgBearTops, i)
+            float _fb = array.get(fvgBearBots, i)
+            // Price enters FVG zone (wick touches) + close holds below top
+            bool _fvgRetest = high >= _fb and close < _ft
+            if _fvgRetest
+                bool _pdOk = true
+                if require_pd_filter and not na(_eqBot)
+                    _pdOk := close > _eqBot
+                if _pdOk
+                    entrySell := true
+                    entrySellReason := "FVG Resist Retest"
+                    if require_pd_filter and not na(_eqMid)
+                        entrySellReason := entrySellReason + (close > _eqTop ? " + Premium" : " + EQ Zone")
+                    break
+
+    // ══════════════════════════════════════════
+    // ── C. OB SUPER RETEST ENTRY (MTF zones) ──
+    // ══════════════════════════════════════════
+    // OB Super = sweep-based zones from multiple timeframes
+    // These are the strongest zones (institutional levels)
+
+    // ── Bullish OB Super Retest ──
+    if not entryBuy and trend == 1
+        bool _superBuy = false
+        if show1m
+            _superBuy := f_obSuperRetest(rb1mTops, rb1mBots, rb1mDirs, 1)
+        if not _superBuy and show5m
+            _superBuy := f_obSuperRetest(rb5mTops, rb5mBots, rb5mDirs, 1)
+        if not _superBuy and show15m
+            _superBuy := f_obSuperRetest(rb15mTops, rb15mBots, rb15mDirs, 1)
+        if not _superBuy and show30m
+            _superBuy := f_obSuperRetest(rb30mTops, rb30mBots, rb30mDirs, 1)
+        if not _superBuy and show1h
+            _superBuy := f_obSuperRetest(rb1hTops, rb1hBots, rb1hDirs, 1)
+        if not _superBuy and show4h
+            _superBuy := f_obSuperRetest(rb4hTops, rb4hBots, rb4hDirs, 1)
+        if _superBuy
+            entryBuy := true
+            entryBuyReason := "⭐ OB Super Retest"
+
+    // ── Bearish OB Super Retest ──
+    if not entrySell and trend == -1
+        bool _superSell = false
+        if show1m
+            _superSell := f_obSuperRetest(rb1mTops, rb1mBots, rb1mDirs, -1)
+        if not _superSell and show5m
+            _superSell := f_obSuperRetest(rb5mTops, rb5mBots, rb5mDirs, -1)
+        if not _superSell and show15m
+            _superSell := f_obSuperRetest(rb15mTops, rb15mBots, rb15mDirs, -1)
+        if not _superSell and show30m
+            _superSell := f_obSuperRetest(rb30mTops, rb30mBots, rb30mDirs, -1)
+        if not _superSell and show1h
+            _superSell := f_obSuperRetest(rb1hTops, rb1hBots, rb1hDirs, -1)
+        if not _superSell and show4h
+            _superSell := f_obSuperRetest(rb4hTops, rb4hBots, rb4hDirs, -1)
+        if _superSell
+            entrySell := true
+            entrySellReason := "⭐ OB Super Retest"
+
+// ── Entry Visual Labels ──
+if show_entry_label and entryBuy
+    label.new(bar_index, low,
+         "🎯 ENTRY BUY\n" + entryBuyReason,
+         color=color.new(entry_bull_col, 50),
+         textcolor=entry_bull_col,
+         style=label.style_label_up,
+         size=size.normal)
+
+if show_entry_label and entrySell
+    label.new(bar_index, high,
+         "🎯 ENTRY SELL\n" + entrySellReason,
+         color=color.new(entry_bear_col, 50),
+         textcolor=entry_bear_col,
+         style=label.style_label_down,
+         size=size.normal)
+
+// ── Entry Background Flash ──
+bgcolor(entryBuy  ? color.new(entry_bull_col, 90) : na, title="Entry BUY Flash")
+bgcolor(entrySell ? color.new(entry_bear_col, 90) : na, title="Entry SELL Flash")
+
+// ============================================================
+// ░░░ DASHBOARD TABLE ░░░
+// ============================================================
+var table dash = table.new(position.top_right, 2, 12, 
+     bgcolor=color.new(#0d1117, 10), 
+     border_color=color.new(color.gray, 60), 
+     border_width=1,
+     frame_color=color.new(color.gray, 50),
+     frame_width=1)
+
+if show_table and barstate.islast
+    // Header
+    table.cell(dash, 0, 0, "SMC INDY V5", text_color=#c9d1d9, 
+         text_size=size.small, bgcolor=color.new(#161b22, 0), 
+         text_halign=text.align_center)
+    table.merge_cells(dash, 0, 0, 1, 0)
+
+    // Bias
+    biasStr = trend == 1 ? "▲  BULLISH" : trend == -1 ? "▼  BEARISH" : "—  NEUTRAL"
+    biasCol = trend == 1 ? bull_col : trend == -1 ? bear_col : color.gray
+    table.cell(dash, 0, 1, "Bias", text_color=color.new(#8b949e, 0), text_size=size.tiny)
+    table.cell(dash, 1, 1, biasStr, text_color=biasCol, text_size=size.tiny)
+
+    // Last Event
+    lastEvt = isCHoCH ? (bullBreak ? "CHoCH ▲" : "CHoCH ▼") :
+              isBOS   ? (bullBreak ? "BOS ▲"   : "BOS ▼")   :
+              ismBOS  ? (mbullBreak ? "mBOS ▲" : "mBOS ▼")  : "—"
+    evtCol  = bullBreak or mbullBreak ? bull_col : bear_col
+    table.cell(dash, 0, 2, "Event", text_color=color.new(#8b949e, 0), text_size=size.tiny)
+    table.cell(dash, 1, 2, lastEvt, text_color=evtCol, text_size=size.tiny)
+
+    // Timeframe
+    table.cell(dash, 0, 3, "TF", text_color=color.new(#8b949e, 0), text_size=size.tiny)
+    table.cell(dash, 1, 3, timeframe.period, text_color=#c9d1d9, text_size=size.tiny)
+
+    // OB Count
+    obCount = str.tostring(array.size(bullOBs)) + "B / " + str.tostring(array.size(bearOBs)) + "S"
+    table.cell(dash, 0, 4, "OBs", text_color=color.new(#8b949e, 0), text_size=size.tiny)
+    table.cell(dash, 1, 4, obCount, text_color=#c9d1d9, text_size=size.tiny)
+
+    // FVG Count
+    fvgCount = str.tostring(array.size(fvgBullBoxes)) + "B / " + str.tostring(array.size(fvgBearBoxes)) + "S"
+    table.cell(dash, 0, 5, "FVGs", text_color=color.new(#8b949e, 0), text_size=size.tiny)
+    table.cell(dash, 1, 5, fvgCount, text_color=#c9d1d9, text_size=size.tiny)
+
+    // Sweep
+    sweepStr = bullSweep ? "💧 Bull Sweep" : bearSweep ? "💧 Bear Sweep" : "—"
+    sweepCol = bullSweep ? sweep_bull_col : bearSweep ? sweep_bear_col : color.gray
+    table.cell(dash, 0, 6, "Sweep", text_color=color.new(#8b949e, 0), text_size=size.tiny)
+    table.cell(dash, 1, 6, sweepStr, text_color=sweepCol, text_size=size.tiny)
+
+    // P/D Zone
+    float _pdRange = na(lastSH) or na(lastSL) ? na : lastSH - lastSL
+    pdStr = na(_pdRange) ? "—" :
+         close > lastSL + _pdRange * 0.55 ? "🔴 PREMIUM" :
+         close < lastSL + _pdRange * 0.45 ? "🟢 DISCOUNT" : "🟡 EQ"
+    pdCol = na(_pdRange) ? color.gray :
+         close > lastSL + _pdRange * 0.55 ? bear_col :
+         close < lastSL + _pdRange * 0.45 ? bull_col : #ffeb3b
+    table.cell(dash, 0, 7, "P/D Zone", text_color=color.new(#8b949e, 0), text_size=size.tiny)
+    table.cell(dash, 1, 7, pdStr, text_color=pdCol, text_size=size.tiny)
+
+    // Session
+    table.cell(dash, 0, 8, "Session", text_color=color.new(#8b949e, 0), text_size=size.tiny)
+    table.cell(dash, 1, 8, _session, text_color=#c9d1d9, text_size=size.tiny)
+
+    // Inducement
+    idmStr = not na(idm_level) ? (idm_type == 1 ? "🪤 Active ▼" : "🪤 Active ▲") : "—"
+    idmCol = not na(idm_level) ? idm_col : color.gray
+    table.cell(dash, 0, 9, "IDM", text_color=color.new(#8b949e, 0), text_size=size.tiny)
+    table.cell(dash, 1, 9, idmStr, text_color=idmCol, text_size=size.tiny)
+
+    // Entry Engine Status
+    string entryStatus = entryBuy ? "🎯 BUY ENTRY" : entrySell ? "🎯 SELL ENTRY" : enable_retest ? "⏳ Waiting Retest" : "OFF"
+    color entryStsCol  = entryBuy ? entry_bull_col : entrySell ? entry_bear_col : color.new(#8b949e, 0)
+    table.cell(dash, 0, 10, "Entry", text_color=color.new(#8b949e, 0), text_size=size.tiny)
+    table.cell(dash, 1, 10, entryStatus, text_color=entryStsCol, text_size=size.tiny)
+
+    // Entry Filters Active
+    string filterStr = ""
+    if require_pd_filter
+        filterStr := filterStr + "P/D "
+    if require_fvg_conf
+        filterStr := filterStr + "FVG "
+    if require_choch
+        filterStr := filterStr + "CHoCH"
+    if filterStr == ""
+        filterStr := "None"
+    table.cell(dash, 0, 11, "Filters", text_color=color.new(#8b949e, 0), text_size=size.tiny)
+    table.cell(dash, 1, 11, filterStr, text_color=color.new(#c9d1d9, 0), text_size=size.tiny)
+
+
+// ============================================================
+// ░░░ ALERTS ░░░
+// ============================================================
+alertcondition(isBOS   and bullBreak, "BOS Bullish",   "SMC: Bullish BOS detected")
+alertcondition(isBOS   and bearBreak, "BOS Bearish",   "SMC: Bearish BOS detected")
+alertcondition(isCHoCH and bullBreak, "CHoCH Bullish", "SMC: Bullish CHoCH - Trend Reversal!")
+alertcondition(isCHoCH and bearBreak, "CHoCH Bearish", "SMC: Bearish CHoCH - Trend Reversal!")
+alertcondition(ismBOS,                "mBOS",          "SMC: Minor BOS detected")
+alertcondition(bullSweep,             "Liquidity Sweep Bull", "SMC: 💧 Bullish Liquidity Sweep!")
+alertcondition(bearSweep,             "Liquidity Sweep Bear", "SMC: 💧 Bearish Liquidity Sweep!")
+alertcondition(entryBuy,              "🎯 OB Retest BUY",  "SMC: 🎯 OB Retest BUY Entry Signal!")
+alertcondition(entrySell,             "🎯 OB Retest SELL", "SMC: 🎯 OB Retest SELL Entry Signal!")
+
+// ============================================================
+// ░░░ AUTO-TRADE WEBHOOK ALERTS (JSON) ░░░
+// ============================================================
+// V5: Webhook alerts now fire on OB RETEST entries instead of
+// raw CHoCH/Sweep events. This ensures entries happen at
+// pullback zones, not at the end of impulse moves.
+if entryBuy
+    alert('{"action": "buy", "type": "ob_retest", "symbol": "' + syminfo.ticker + '", "lot": 0.01}', alert.freq_once_per_bar_close)
+if entrySell
+    alert('{"action": "sell", "type": "ob_retest", "symbol": "' + syminfo.ticker + '", "lot": 0.01}', alert.freq_once_per_bar_close)
+// Legacy: still fire structure alerts for monitoring (not for trading)
+if isCHoCH
+    alert('{"info": "choch", "direction": "' + (bullBreak ? "bull" : "bear") + '", "symbol": "' + syminfo.ticker + '"}', alert.freq_once_per_bar_close)
+if bullSweep or bearSweep
+    alert('{"info": "sweep", "direction": "' + (bullSweep ? "bull" : "bear") + '", "symbol": "' + syminfo.ticker + '"}', alert.freq_once_per_bar_close)
+
+// ============================================================
+// ░░░ ORDER BLOCK SUPER (MTF SWEEPS) ░░░
+// ============================================================
+[h1m,  l1m,  o1m,  c1m,  t1m]  = request.security(syminfo.tickerid, "1",   [high, low, open, close, time], barmerge.gaps_off, barmerge.lookahead_off)
+[h5m,  l5m,  o5m,  c5m,  t5m]  = request.security(syminfo.tickerid, "5",   [high, low, open, close, time], barmerge.gaps_off, barmerge.lookahead_off)
+[h15m, l15m, o15m, c15m, t15m] = request.security(syminfo.tickerid, "15",  [high, low, open, close, time], barmerge.gaps_off, barmerge.lookahead_off)
+[h30m, l30m, o30m, c30m, t30m] = request.security(syminfo.tickerid, "30",  [high, low, open, close, time], barmerge.gaps_off, barmerge.lookahead_off)
+[h1h,  l1h,  o1h,  c1h,  t1h]  = request.security(syminfo.tickerid, "60",  [high, low, open, close, time], barmerge.gaps_off, barmerge.lookahead_off)
+[h4h,  l4h,  o4h,  c4h,  t4h]  = request.security(syminfo.tickerid, "240", [high, low, open, close, time], barmerge.gaps_off, barmerge.lookahead_off)
+
+bool nb1m  = ta.change(t1m)  != 0
+bool nb5m  = ta.change(t5m)  != 0
+bool nb15m = ta.change(t15m) != 0
+bool nb30m = ta.change(t30m) != 0
+bool nb1h  = ta.change(t1h)  != 0
+bool nb4h  = ta.change(t4h)  != 0
+
+float pivH1m  = ta.pivothigh(h1m,  pivot1m,  pivot1m)
+float pivL1m  = ta.pivotlow(l1m,   pivot1m,  pivot1m)
+float pivH5m  = ta.pivothigh(h5m,  pivot5m,  pivot5m)
+float pivL5m  = ta.pivotlow(l5m,   pivot5m,  pivot5m)
+float pivH15m = ta.pivothigh(h15m, pivot15m, pivot15m)
+float pivL15m = ta.pivotlow(l15m,  pivot15m, pivot15m)
+float pivH30m = ta.pivothigh(h30m, pivot30m, pivot30m)
+float pivL30m = ta.pivotlow(l30m,  pivot30m, pivot30m)
+float pivH1h  = ta.pivothigh(h1h,  pivot1h,  pivot1h)
+float pivL1h  = ta.pivotlow(l1h,   pivot1h,  pivot1h)
+float pivH4h  = ta.pivothigh(h4h,  pivot4h,  pivot4h)
+float pivL4h  = ta.pivotlow(l4h,   pivot4h,  pivot4h)
+
+var float lastPivH1m  = na
+var float lastPivL1m  = na
+var float lastPivH5m  = na
+var float lastPivL5m  = na
+var float lastPivH15m = na
+var float lastPivL15m = na
+var float lastPivH30m = na
+var float lastPivL30m = na
+var float lastPivH1h  = na
+var float lastPivL1h  = na
+var float lastPivH4h  = na
+var float lastPivL4h  = na
+
+if not na(pivH1m)
+    lastPivH1m  := pivH1m
+if not na(pivL1m)
+    lastPivL1m  := pivL1m
+if not na(pivH5m)
+    lastPivH5m  := pivH5m
+if not na(pivL5m)
+    lastPivL5m  := pivL5m
+if not na(pivH15m)
+    lastPivH15m := pivH15m
+if not na(pivL15m)
+    lastPivL15m := pivL15m
+if not na(pivH30m)
+    lastPivH30m := pivH30m
+if not na(pivL30m)
+    lastPivL30m := pivL30m
+if not na(pivH1h)
+    lastPivH1h  := pivH1h
+if not na(pivL1h)
+    lastPivL1h  := pivL1h
+if not na(pivH4h)
+    lastPivH4h  := pivH4h
+if not na(pivL4h)
+    lastPivL4h  := pivL4h
+
+
+
+f_checkSweepOBSuper("1m", nb1m,  show1m,  h1m,  l1m,  o1m,  c1m,  lastPivH1m,  lastPivL1m,  bear1mCol,  bull1mCol,  rb1mBoxes,  rb1mLines,  rb1mTops,  rb1mBots,  rb1mDirs,  maxRB1m)
+f_checkSweepOBSuper("5m", nb5m,  show5m,  h5m,  l5m,  o5m,  c5m,  lastPivH5m,  lastPivL5m,  bear5mCol,  bull5mCol,  rb5mBoxes,  rb5mLines,  rb5mTops,  rb5mBots,  rb5mDirs,  maxRB5m)
+f_checkSweepOBSuper("15m", nb15m, show15m, h15m, l15m, o15m, c15m, lastPivH15m, lastPivL15m, bear15mCol, bull15mCol, rb15mBoxes, rb15mLines, rb15mTops, rb15mBots, rb15mDirs, maxRB15m)
+f_checkSweepOBSuper("30m", nb30m, show30m, h30m, l30m, o30m, c30m, lastPivH30m, lastPivL30m, bear30mCol, bull30mCol, rb30mBoxes, rb30mLines, rb30mTops, rb30mBots, rb30mDirs, maxRB30m)
+f_checkSweepOBSuper("1H", nb1h,  show1h,  h1h,  l1h,  o1h,  c1h,  lastPivH1h,  lastPivL1h,  bear1hCol,  bull1hCol,  rb1hBoxes,  rb1hLines,  rb1hTops,  rb1hBots,  rb1hDirs,  maxRB1h)
+f_checkSweepOBSuper("4H", nb4h,  show4h,  h4h,  l4h,  o4h,  c4h,  lastPivH4h,  lastPivL4h,  bear4hCol,  bull4hCol,  rb4hBoxes,  rb4hLines,  rb4hTops,  rb4hBots,  rb4hDirs,  maxRB4h)
+
+if barstate.isconfirmed
+    f_processOBSuper(rb1mBoxes,  rb1mLines,  rb1mTops,  rb1mBots,  rb1mDirs,  h1m,  l1m)
+    f_processOBSuper(rb5mBoxes,  rb5mLines,  rb5mTops,  rb5mBots,  rb5mDirs,  h5m,  l5m)
+    f_processOBSuper(rb15mBoxes, rb15mLines, rb15mTops, rb15mBots, rb15mDirs, h15m, l15m)
+    f_processOBSuper(rb30mBoxes, rb30mLines, rb30mTops, rb30mBots, rb30mDirs, h30m, l30m)
+    f_processOBSuper(rb1hBoxes,  rb1hLines,  rb1hTops,  rb1hBots,  rb1hDirs,  h1h,  l1h)
+    f_processOBSuper(rb4hBoxes,  rb4hLines,  rb4hTops,  rb4hBots,  rb4hDirs,  h4h,  l4h)
+
+// ============================================================
+// ░░░ STATUS TREND LABEL ░░░
+// ============================================================
+var label trendLbl = na
+if barstate.islast
+    if not na(trendLbl)
+        label.delete(trendLbl)
+    trendText = trend == 1 ? "Trend Saat Ini: NAIK 🟢\n(Fokus Cari Peluang BUY)" : trend == -1 ? "Trend Saat Ini: TURUN 🔴\n(Fokus Cari Peluang SELL)" : "Trend Saat Ini: SIDEWAY 🟡\n(Wait and See)"
+    trendLbl_col = trend == 1 ? color.new(bull_col, 80) : trend == -1 ? color.new(bear_col, 80) : color.new(#ffeb3b, 80)
+    trendTxt_col = trend == 1 ? bull_col : trend == -1 ? bear_col : #ffeb3b
+    trendLbl := label.new(bar_index + 4, close, trendText, color=trendLbl_col, textcolor=trendTxt_col, style=label.style_label_left, size=size.normal)
