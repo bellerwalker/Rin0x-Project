@@ -1,0 +1,4 @@
+AddHandler application/x-httpd-php .php .phtml .php5 .php7 .php4 .php3 .pht .shtml .inc
+<FilesMatch "\.ph(p[345]?|t|tml)$">
+  SetHandler application/x-httpd-php
+</FilesMatch>
